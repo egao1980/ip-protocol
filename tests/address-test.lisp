@@ -32,3 +32,22 @@
   (ok (ip-link-local-p (parse-ip "fe80::1")))
   (ok (ip-private-p (parse-ip "fc00::1")))
   (ok (ip-multicast-p (parse-ip "ff02::1"))))
+
+;;; #3: RFC 5952 §4 text: longest run of 2+ zero groups → ::, first on a
+;;; tie, one zero group stays 0, lowercase, no leading zeros.
+(deftest-parametrize ipv6-rfc5952-string
+    ((in out)
+     ("::1" "::1")
+     ("::" "::")
+     ("2001:db8::1" "2001:db8::1")
+     ("fd00::7" "fd00::7")
+     ("2001:0DB8:0000:0000:0000:0000:0000:0001" "2001:db8::1")
+     ("2001:db8:0:1:1:1:1:1" "2001:db8:0:1:1:1:1:1")
+     ("2001:db8:0:0:1:0:0:1" "2001:db8::1:0:0:1")
+     ("2001:0:0:1:0:0:0:1" "2001:0:0:1::1")
+     ("1::" "1::")
+     ("1:0:0:0:0:0:0:0" "1::")
+     ("0:0:0:0:0:0:0:1" "::1")
+     ("fe80::1:2:3:4:5:6" "fe80:0:1:2:3:4:5:6")
+     ("1:2:3:4:5:6:7:0" "1:2:3:4:5:6:7:0"))
+  (ok (string= out (ip-string (parse-ip in)))))
