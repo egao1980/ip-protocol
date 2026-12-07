@@ -101,10 +101,33 @@
                (ldb (byte 8 24) v) (ldb (byte 8 16) v)
                (ldb (byte 8 8) v) (ldb (byte 8 0) v))))
     (ipv6-address
-     (let ((v (ip-integer addr)))
-       (format nil "~{~(~X~)~^:~}"
-               (loop for i from 7 downto 0
-                     collect (ldb (byte 16 (* i 16)) v)))))))
+     (%ipv6-text (let ((v (ip-integer addr)))
+                   (loop for i from 7 downto 0
+                         collect (ldb (byte 16 (* i 16)) v)))))))
+
+(defun %longest-zero-run (groups)
+  "Start and length of the first longest run of 2+ zero GROUPS, or NIL."
+  (let ((best-start nil) (best-len 1) (start nil))
+    (loop for i from 0 to (length groups)
+          for g = (nth i groups)
+          do (cond ((eql g 0) (unless start (setf start i)))
+                   (start
+                    (when (> (- i start) best-len)
+                      (setf best-start start best-len (- i start)))
+                    (setf start nil))))
+    (and best-start (values best-start best-len))))
+
+(defun %ipv6-text (groups)
+  "RFC 5952 §4: the longest run of 2+ zero groups as ::, the first one on a
+tie; lowercase hex, no leading zeros."
+  (flet ((hex (gs) (format nil "~{~(~X~)~^:~}" gs)))
+    (multiple-value-bind (start len) (%longest-zero-run groups)
+      (if start
+          (concatenate 'string
+                       (hex (subseq groups 0 start))
+                       "::"
+                       (hex (subseq groups (+ start len))))
+          (hex groups)))))
 
 (defun %in-cidr-p (value prefix-addr prefix-len bits)
   (let ((mask (if (zerop prefix-len)
