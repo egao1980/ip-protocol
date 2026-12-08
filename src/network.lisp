@@ -26,7 +26,9 @@
          (addr (parse-ip addr-s))
          (bits (if (ipv4-address-p addr) 32 128))
          (prefix (if slash
-                     (let ((p (ignore-errors (parse-integer (subseq string (1+ slash))))))
+                     (let* ((ps (subseq string (1+ slash)))
+                            (p (and (%ascii-digits-p ps) (<= (length ps) 3)
+                                    (parse-integer ps))))
                        (unless (and p (<= 0 p bits))
                          (error 'ip-parse-error :message (format nil "bad prefix: ~S" string)))
                        p)
@@ -42,8 +44,11 @@
   (ash 1 (- (%bits net) (network-prefix net))))
 
 (defun ip-contains-p (net addr)
+  "NET contains ADDR. An IPv4-mapped IPv6 ADDR matches an IPv4 NET."
   (unless (and (ip-network-p net) (ip-address-p addr))
     (return-from ip-contains-p nil))
+  (when (typep net 'ipv4-network)
+    (setf addr (normalize-ip addr)))
   (unless (= (ip-version addr)
              (if (typep net 'ipv4-network) 4 6))
     (return-from ip-contains-p nil))

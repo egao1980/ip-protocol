@@ -16,6 +16,8 @@
            #:parse-ip
            #:ip-string
            #:ip-equal
+           #:ipv4-mapped
+           #:normalize-ip
            #:ip-loopback-p
            #:ip-unspecified-p
            #:ip-private-p
