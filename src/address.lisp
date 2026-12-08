@@ -25,10 +25,20 @@
        (eq (class-of a) (class-of b))
        (= (ip-integer a) (ip-integer b))))
 
+(defun %ascii-digit-p (c &optional (radix 10))
+  "C is an ASCII digit in RADIX (10 or 16). DIGIT-CHAR-P alone takes any
+Unicode Nd digit (Arabic-Indic, fullwidth, ...)."
+  (or (char<= #\0 c #\9)
+      (and (= radix 16) (find c "abcdefABCDEF") t)))
+
+(defun %ascii-digits-p (s &optional (radix 10))
+  (and (plusp (length s))
+       (every (lambda (c) (%ascii-digit-p c radix)) s)))
+
 (defun %parse-octet (s)
-  (when (and (plusp (length s))
-             (every #'digit-char-p s)
-             (or (= (length s) 1) (char/= (char s 0) #\0) (string= s "0")))
+  (when (and (%ascii-digits-p s)
+             (<= (length s) 3)
+             (or (= (length s) 1) (char/= (char s 0) #\0)))
     (let ((n (parse-integer s)))
       (when (<= 0 n 255) n))))
 
@@ -49,42 +59,53 @@
                                     (fourth octets))))))
 
 (defun %parse-hextet (s)
-  (when (and (<= 1 (length s) 4)
-             (every (lambda (c) (digit-char-p c 16)) s))
+  (when (and (<= 1 (length s) 4) (%ascii-digits-p s 16))
     (parse-integer s :radix 16)))
 
+(defun %split-colons (s)
+  (if (zerop (length s))
+      nil
+      (loop for start = 0 then (1+ pos)
+            for pos = (position #\: s :start start)
+            collect (subseq s start (or pos (length s)))
+            while pos)))
+
+(defun %ipv4-tail-groups (part)
+  "Two 16-bit groups for an embedded IPv4 tail (RFC 4291 2.2 form 3), or NIL."
+  (let ((v4 (ignore-errors (parse-ipv4 part))))
+    (when v4
+      (let ((v (ip-integer v4)))
+        (list (ldb (byte 16 16) v) (ldb (byte 16 0) v))))))
+
 (defun parse-ipv6 (string)
-  (when (find #\. string)
-    (error 'ip-parse-error :message "IPv4-mapped IPv6 not supported"))
-  (let* ((dbl (search "::" string))
-         (left (if dbl (subseq string 0 dbl) string))
-         (right (if dbl (subseq string (+ dbl 2)) ""))
-         (left-parts (if (zerop (length left))
-                         nil
-                         (loop for start = 0 then (1+ pos)
-                               for pos = (position #\: left :start start)
-                               collect (subseq left start (or pos (length left)))
-                               while pos)))
-         (right-parts (if (zerop (length right))
-                          nil
-                          (loop for start = 0 then (1+ pos)
-                                for pos = (position #\: right :start start)
-                                collect (subseq right start (or pos (length right)))
-                                while pos))))
-    (when (and (null dbl) (/= 8 (length left-parts)))
-      (error 'ip-parse-error :message (format nil "not IPv6: ~S" string)))
-    (when (and dbl (> (+ (length left-parts) (length right-parts)) 7))
-      (error 'ip-parse-error :message (format nil "not IPv6: ~S" string)))
-    (let* ((zeros (if dbl (- 8 (length left-parts) (length right-parts)) 0))
-           (groups (append (mapcar #'%parse-hextet left-parts)
-                           (make-list zeros :initial-element 0)
-                           (mapcar #'%parse-hextet right-parts))))
-      (unless (and (= 8 (length groups)) (every #'identity groups))
-        (error 'ip-parse-error :message (format nil "not IPv6: ~S" string)))
-      (make-instance 'ipv6-address
-                     :value (loop for g in groups
-                                  for acc = g then (logior (ash acc 16) g)
-                                  finally (return acc))))))
+  "Parse IPv6 text, with an optional dotted IPv4 tail (::ffff:192.0.2.1)."
+  (flet ((fail () (error 'ip-parse-error :message (format nil "not IPv6: ~S" string))))
+    (let* ((dbl (search "::" string))
+           (left-parts (%split-colons (if dbl (subseq string 0 dbl) string)))
+           (right-parts (when dbl (%split-colons (subseq string (+ dbl 2)))))
+           ;; The tail is the last part of the whole text: none after a final ::.
+           (tail (car (last (if dbl right-parts left-parts))))
+           (tail-groups nil))
+      ;; An IPv4 tail is only allowed as the last part.
+      (when (and tail (find #\. tail))
+        (setf tail-groups (or (%ipv4-tail-groups tail) (fail)))
+        (if dbl
+            (setf right-parts (butlast right-parts))
+            (setf left-parts (butlast left-parts))))
+      (let* ((left (mapcar #'%parse-hextet left-parts))
+             (right (append (mapcar #'%parse-hextet right-parts) tail-groups))
+             (n (+ (length left) (length right))))
+        (when (if dbl (> n 7) (/= n 8))
+          (fail))
+        (let ((groups (append left
+                              (make-list (if dbl (- 8 n) 0) :initial-element 0)
+                              right)))
+          (unless (every #'identity groups)
+            (fail))
+          (make-instance 'ipv6-address
+                         :value (loop for g in groups
+                                      for acc = g then (logior (ash acc 16) g)
+                                      finally (return acc))))))))
 
 (defun parse-ip (string)
   (unless (stringp string)
@@ -92,6 +113,16 @@
   (if (find #\: string)
       (parse-ipv6 string)
       (parse-ipv4 string)))
+
+(defun ipv4-mapped (addr)
+  "The IPv4 address inside an IPv4-mapped IPv6 ADDR (::ffff:a.b.c.d), or NIL."
+  (when (and (ipv6-address-p addr)
+             (= (ash (ip-integer addr) -32) #xffff))
+    (make-instance 'ipv4-address :value (ldb (byte 32 0) (ip-integer addr)))))
+
+(defun normalize-ip (addr)
+  "ADDR with an IPv4-mapped IPv6 address turned into its IPv4 address."
+  (or (ipv4-mapped addr) addr))
 
 (defun ip-string (addr)
   (etypecase addr
