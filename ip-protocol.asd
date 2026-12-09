@@ -1,7 +1,7 @@
 (defsystem "ip-protocol"
   :version "0.2.0"
   :description "IPv4/IPv6 addresses and CIDR networks (stack-ip)"
-  :author "egao1980"
+  :author "Nikolai Matiushev"
   :license "MIT"
   :depends-on ()
   :serial t
