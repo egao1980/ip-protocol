@@ -94,3 +94,49 @@
     (ng (ipv4-mapped (parse-ip "::1")))
     (ng (ipv4-mapped (parse-ip "1.2.3.4")))
     (ok (ip-equal (parse-ip "::1") (normalize-ip (parse-ip "::1"))))))
+
+;;; #7: the predicates classify an IPv4-mapped IPv6 address (::ffff:a.b.c.d)
+;;; as its IPv4 address. Python ipaddress and Java InetAddress agree.
+(deftest-parametrize mapped-predicates
+    ((text predicate)
+     ("::ffff:127.0.0.1" #'ip-loopback-p)
+     ("::ffff:7f00:1" #'ip-loopback-p)
+     ("::ffff:127.255.0.9" #'ip-loopback-p)
+     ("::ffff:10.0.0.1" #'ip-private-p)
+     ("::ffff:172.16.0.1" #'ip-private-p)
+     ("::ffff:192.168.1.1" #'ip-private-p)
+     ("::ffff:169.254.169.254" #'ip-link-local-p)
+     ("::ffff:0.0.0.0" #'ip-unspecified-p)
+     ("::ffff:224.0.0.1" #'ip-multicast-p))
+  (ok (funcall predicate (parse-ip text))))
+
+(deftest mapped-public-stays-public
+  (let ((a (parse-ip "::ffff:8.8.8.8")))
+    (ng (ip-loopback-p a))
+    (ng (ip-private-p a))
+    (ng (ip-link-local-p a))
+    (ng (ip-unspecified-p a))
+    (ng (ip-multicast-p a))))
+
+;;; normalize-ip returns the IPv4 address for a mapped literal.
+(deftest normalize-ip-unmaps-loopback
+  (let ((n (normalize-ip (parse-ip "::ffff:127.0.0.1"))))
+    (ok (ipv4-address-p n))
+    (ok (string= "127.0.0.1" (ip-string n)))
+    (ok (ip-loopback-p n))))
+
+;;; Not unwrapped (neither reference does): IPv4-compatible ::a.b.c.d,
+;;; NAT64 64:ff9b::/96, 6to4 2002::/16.
+(deftest-parametrize embedded-forms-not-unwrapped
+    ((text)
+     ("::127.0.0.1")
+     ("::10.0.0.1")
+     ("::169.254.169.254")
+     ("64:ff9b::127.0.0.1")
+     ("64:ff9b::10.0.0.1")
+     ("2002:7f00:1::")
+     ("2002:a00:1::"))
+  (let ((a (parse-ip text)))
+    (ng (ip-loopback-p a))
+    (ng (ip-private-p a))
+    (ng (ip-link-local-p a))))

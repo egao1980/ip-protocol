@@ -15,7 +15,11 @@ IPv4 / IPv6 addresses and CIDR networks for [cl-stack](https://github.com/egao19
 
 IPv6 text may end in an IPv4 tail (`::ffff:192.0.2.1`, RFC 4291 2.2). `ipv4-mapped` / `normalize-ip` unmap `::ffff:a.b.c.d`, and an IPv4 network contains the mapped form of its addresses, so an IPv4 trusted-proxy list matches a dual-stack peer. Only ASCII digits parse.
 
+`ip-loopback-p`, `ip-private-p`, `ip-link-local-p`, `ip-unspecified-p` and `ip-multicast-p` judge a mapped address as its IPv4 address: `::ffff:127.0.0.1` is loopback (as in Python `ipaddress` and Java `InetAddress`). IPv4-compatible `::a.b.c.d`, NAT64 `64:ff9b::/96` and 6to4 `2002::/16` are not unwrapped.
+
 ## Changes
+
+- 0.2.1: the predicates unmap IPv4-mapped addresses first (#7).
 
 - 0.2.0: IPv4 tail in IPv6 text; `ipv4-mapped`, `normalize-ip`; IPv4 networks contain mapped addresses; ASCII digits only in addresses and prefixes (#2, #5).
 - 0.1.1: `ip-string` IPv6 in RFC 5952 §4 form (#3).

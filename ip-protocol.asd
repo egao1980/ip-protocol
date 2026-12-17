@@ -1,5 +1,5 @@
 (defsystem "ip-protocol"
-  :version "0.2.0"
+  :version "0.2.1"
   :description "IPv4/IPv6 addresses and CIDR networks (stack-ip)"
   :author "Nikolai Matiushev"
   :license "MIT"
