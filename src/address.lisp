@@ -167,29 +167,40 @@ tie; lowercase hex, no leading zeros."
     (= (logand value mask) (logand prefix-addr mask))))
 
 (defun ip-unspecified-p (addr)
-  (zerop (ip-integer addr)))
+  "0.0.0.0 or ::. An IPv4-mapped ADDR is judged as its IPv4 address."
+  (zerop (ip-integer (normalize-ip addr))))
 
 (defun ip-loopback-p (addr)
-  (etypecase addr
-    (ipv4-address (%in-cidr-p (ip-integer addr) (ash 127 24) 8 32))
-    (ipv6-address (= (ip-integer addr) 1))))
+  "127.0.0.0/8 or ::1. An IPv4-mapped ADDR is judged as its IPv4 address."
+  (let ((addr (normalize-ip addr)))
+    (etypecase addr
+      (ipv4-address (%in-cidr-p (ip-integer addr) (ash 127 24) 8 32))
+      (ipv6-address (= (ip-integer addr) 1)))))
 
 (defun ip-multicast-p (addr)
-  (etypecase addr
-    (ipv4-address (%in-cidr-p (ip-integer addr) (ash 224 24) 4 32))
-    (ipv6-address (%in-cidr-p (ip-integer addr) (ash #xff 120) 8 128))))
+  "224.0.0.0/4 or ff00::/8. An IPv4-mapped ADDR is judged as its IPv4 address."
+  (let ((addr (normalize-ip addr)))
+    (etypecase addr
+      (ipv4-address (%in-cidr-p (ip-integer addr) (ash 224 24) 4 32))
+      (ipv6-address (%in-cidr-p (ip-integer addr) (ash #xff 120) 8 128)))))
 
 (defun ip-link-local-p (addr)
-  (etypecase addr
-    (ipv4-address (%in-cidr-p (ip-integer addr) (logior (ash 169 24) (ash 254 16)) 16 32))
-    (ipv6-address (%in-cidr-p (ip-integer addr) (ash #xfe80 112) 10 128))))
+  "169.254.0.0/16 or fe80::/10. An IPv4-mapped ADDR is judged as its IPv4
+address."
+  (let ((addr (normalize-ip addr)))
+    (etypecase addr
+      (ipv4-address (%in-cidr-p (ip-integer addr) (logior (ash 169 24) (ash 254 16)) 16 32))
+      (ipv6-address (%in-cidr-p (ip-integer addr) (ash #xfe80 112) 10 128)))))
 
 (defun ip-private-p (addr)
-  (etypecase addr
-    (ipv4-address
-     (let ((v (ip-integer addr)))
-       (or (%in-cidr-p v (ash 10 24) 8 32)
-           (%in-cidr-p v (logior (ash 172 24) (ash 16 16)) 12 32)
-           (%in-cidr-p v (logior (ash 192 24) (ash 168 16)) 16 32))))
-    (ipv6-address
-     (%in-cidr-p (ip-integer addr) (ash #xfc 120) 7 128))))
+  "RFC 1918 (10/8, 172.16/12, 192.168/16) or unique local fc00::/7. An
+IPv4-mapped ADDR is judged as its IPv4 address."
+  (let ((addr (normalize-ip addr)))
+    (etypecase addr
+      (ipv4-address
+       (let ((v (ip-integer addr)))
+         (or (%in-cidr-p v (ash 10 24) 8 32)
+             (%in-cidr-p v (logior (ash 172 24) (ash 16 16)) 12 32)
+             (%in-cidr-p v (logior (ash 192 24) (ash 168 16)) 16 32))))
+      (ipv6-address
+       (%in-cidr-p (ip-integer addr) (ash #xfc 120) 7 128)))))
