@@ -25,6 +25,33 @@
        (eq (class-of a) (class-of b))
        (= (ip-integer a) (ip-integer b))))
 
+(defun make-ip-address (integer &key (version 4))
+  "The IPv4 (VERSION 4) or IPv6 (VERSION 6) address whose value is INTEGER.
+An INTEGER out of range for VERSION, or another VERSION, signals IP-ERROR."
+  (let ((bits (case version (4 32) (6 128)
+                (t (error 'ip-error :message (format nil "no IP version ~S" version))))))
+    (unless (typep integer `(unsigned-byte ,bits))
+      (error 'ip-error :message (format nil "~S is not a ~D-bit IPv~D address" integer bits version)))
+    (make-instance (if (= version 4) 'ipv4-address 'ipv6-address) :value integer)))
+
+(defun ip-from-octets (octets)
+  "The address in OCTETS, network order: 4 octets IPv4, 16 IPv6. Another
+length, or an element that is not an octet, signals IP-ERROR."
+  (let ((n (length octets)))
+    (unless (and (member n '(4 16)) (every (lambda (o) (typep o '(unsigned-byte 8))) octets))
+      (error 'ip-error :message (format nil "not 4 or 16 octets: ~S" octets)))
+    (make-ip-address (reduce (lambda (v o) (logior (ash v 8) o)) octets :initial-value 0)
+                     :version (if (= n 4) 4 6))))
+
+(defun ip-octets (addr)
+  "ADDR in network order: a fresh (UNSIGNED-BYTE 8) vector of 4 (IPv4) or 16
+(IPv6) octets."
+  (let* ((n (if (ipv4-address-p addr) 4 16))
+         (v (ip-integer addr))
+         (octets (make-array n :element-type '(unsigned-byte 8))))
+    (dotimes (i n octets)
+      (setf (aref octets i) (ldb (byte 8 (* 8 (- n i 1))) v)))))
+
 (defun %ascii-digit-p (c &optional (radix 10))
   "C is an ASCII digit in RADIX (10 or 16). DIGIT-CHAR-P alone takes any
 Unicode Nd digit (Arabic-Indic, fullwidth, ...)."
