@@ -34,6 +34,9 @@
            #:network-string
            #:network-size
            #:ip-contains-p
-           #:ip-overlaps-p))
+           #:ip-overlaps-p
+           #:make-ip-address
+           #:ip-from-octets
+           #:ip-octets))
 
 (in-package #:ip-protocol)

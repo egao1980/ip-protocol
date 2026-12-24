@@ -7,6 +7,34 @@
     (ok (string= "192.168.1.10" (ip-string a)))
     (ok (ip-equal a (parse-ip "192.168.1.10")))))
 
+(deftest constructors-refuse-bad-input
+  (ok (signals (make-ip-address (expt 2 32)) 'ip-error))
+  (ok (signals (make-ip-address -1) 'ip-error))
+  (ok (signals (make-ip-address (expt 2 128) :version 6) 'ip-error))
+  (ok (signals (make-ip-address 1 :version 5) 'ip-error))
+  (ok (signals (ip-from-octets #(1 2 3)) 'ip-error))
+  (ok (signals (ip-from-octets #(1 2 3 256)) 'ip-error))
+  (ok (signals (ip-from-octets (make-array 5 :initial-element 0)) 'ip-error)))
+
+;;; #10: constructors from the integer and from / to network-order octets.
+(deftest-parametrize integer-and-octets-round-trip
+    ((text version integer octets)
+     :ids ("v4" "v4-zero" "v4-max" "v6" "v6-max")
+     ("192.0.2.1" 4 #xC0000201 #(192 0 2 1))
+     ("0.0.0.0" 4 0 #(0 0 0 0))
+     ("255.255.255.255" 4 #xFFFFFFFF #(255 255 255 255))
+     ("2001:db8::1" 6 #x20010db8000000000000000000000001
+      #(#x20 1 #x0d #xb8 0 0 0 0 0 0 0 0 0 0 0 1))
+     ("ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff" 6 (1- (expt 2 128))
+      (make-array 16 :initial-element 255)))
+  (let ((from-int (make-ip-address integer :version version))
+        (from-octets (ip-from-octets octets)))
+    (ok (ip-equal from-int (parse-ip text)))
+    (ok (ip-equal from-octets (parse-ip text)))
+    (ok (= version (ip-version from-octets)))
+    (ok (equalp (coerce octets '(vector (unsigned-byte 8))) (ip-octets (parse-ip text))))
+    (ok (typep (ip-octets from-int) '(vector (unsigned-byte 8))))))
+
 (deftest ipv4-rejects-leading-zero
   (ok (signals (parse-ip "192.168.0.01") 'ip-parse-error)))
 
