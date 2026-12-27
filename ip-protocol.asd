@@ -1,5 +1,5 @@
 (defsystem "ip-protocol"
-  :version "0.3.0"
+  :version "0.4.0"
   :description "IPv4/IPv6 addresses and CIDR networks (stack-ip)"
   :author "Nikolai Matiushev"
   :license "MIT"
@@ -9,7 +9,8 @@
   :components ((:file "package")
                (:file "conditions")
                (:file "address")
-               (:file "network"))
+               (:file "network")
+               (:file "global"))
   :in-order-to ((test-op (test-op "ip-protocol/tests"))))
 
 (defsystem "ip-protocol/tests"
@@ -18,7 +19,9 @@
   :serial t
   :components ((:file "package")
                (:file "address-test")
-               (:file "network-test"))
+               (:file "network-test")
+               (:file "global-test")
+               (:static-file "fixtures/global.sexp"))
   :perform (test-op (o c)
              (unless (symbol-call :rove :run c)
                (error "tests failed for ~A" (component-name c)))))

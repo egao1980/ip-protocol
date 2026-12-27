@@ -37,6 +37,7 @@
            #:ip-overlaps-p
            #:make-ip-address
            #:ip-from-octets
-           #:ip-octets))
+           #:ip-octets
+           #:ip-global-p))
 
 (in-package #:ip-protocol)
